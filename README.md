@@ -348,7 +348,7 @@ through IAMVideoProcAmp/IAMCameraControl and don't rebuild the graph.
 python -m pytest -q
 ```
 
-There are 197 tests across fifteen files:
+There are 198 tests across fifteen files:
 
 | File | What it covers |
 |---|---|

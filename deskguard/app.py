@@ -61,6 +61,7 @@ class DeskGuardApp(QObject):
         super().__init__()
         self.qapp = qapp
         self.store = store
+        self._had_settings = store.path.exists()  # False on a fresh install
         self.cfg: Config = store.load()
         self.profile = profile or FaceProfile(config_dir() / "face.json")
         self.profile.load()
@@ -184,6 +185,19 @@ class DeskGuardApp(QObject):
             self._diag_timer.start()
             QTimer.singleShot(10_000, self._log_resources)
         log.info("%s %s started", APP_NAME, __version__)
+        self._note_version()
+
+    def _note_version(self) -> None:
+        """After an update, say so once ("Updated to DeskGuard 1.6.1")."""
+        from deskguard.updater import is_newer
+
+        previous = self.cfg.last_version
+        if previous != __version__:
+            self.set_cfg("last_version", __version__)
+            # 1.6.0 and older didn't record their version: existing settings mean an update.
+            if (previous and is_newer(__version__, previous)) or (not previous and self._had_settings):
+                log.info("Updated from %s to %s", previous, __version__)
+                QTimer.singleShot(1500, lambda: self.show_hud("check", f"Updated to DeskGuard {__version__}"))
 
     def quit(self) -> None:
         self.qapp.quit()

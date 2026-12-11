@@ -153,6 +153,7 @@ class Config:
     privacy_hotkey: str = "Ctrl+Alt+P"
     # Updates: checked only when the user asks. ISO time of the last check ("" = never).
     last_update_check: str = ""
+    last_version: str = ""     # version that ran last time (to confirm a finished update)
     config_version: int = CONFIG_VERSION
 
 
@@ -227,7 +228,7 @@ def _valid(name: str, value: Any, default: Any) -> bool:
         return value in PRIVACY_TINTS
     if name == "privacy_hotkey":
         return valid_hotkey(value)
-    if name == "last_update_check":
+    if name in ("last_update_check", "last_version"):
         return isinstance(value, str) and len(value) <= 40
     return False
 

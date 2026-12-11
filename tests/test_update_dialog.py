@@ -125,3 +125,45 @@ def test_installer_start_failure_keeps_running(qapp, guard, monkeypatch, tmp_pat
     guard.install_update(Path(tmp_path / "x.exe"))
     qapp.processEvents()
     assert held == [1] and quits == []
+
+
+def test_updated_note_after_update(qapp, tmp_path, monkeypatch):
+    from deskguard import __version__
+    from deskguard import app as app_mod
+    from deskguard.camera_worker import CameraWorker
+    from deskguard.config import ConfigStore
+    from deskguard.faces import FaceProfile
+    from tests.test_camera import FakeCameraSystem
+
+    system = FakeCameraSystem()
+    monkeypatch.setattr(app_mod, "CameraWorker", lambda: CameraWorker(open_fn=system.open))
+    monkeypatch.setattr(app_mod, "list_cameras", lambda: ["Fake Cam"])
+    store = ConfigStore(tmp_path / "config.json")
+    cfg = store.load()
+    cfg.last_version = "1.0.0"   # the previous run was an older version
+    store.save(cfg)
+    g = app_mod.DeskGuardApp(qapp, store, profile=FaceProfile(tmp_path / "f.json"))
+    g.start()
+    try:
+        assert store.load().last_version == __version__
+        assert wait_until(qapp, lambda: g.hud is not None and "Updated to" in g.hud.text, timeout=4)
+    finally:
+        g.worker.stop()
+    # settings from a version that didn't record itself (1.6.0 and older): also an update
+    store3 = ConfigStore(tmp_path / "c3.json")
+    store3.path.write_text('{"fps": 10, "config_version": 6}', encoding="utf-8")
+    g3 = app_mod.DeskGuardApp(qapp, store3, profile=FaceProfile(tmp_path / "f3.json"))
+    g3.start()
+    try:
+        assert wait_until(qapp, lambda: g3.hud is not None and "Updated to" in g3.hud.text, timeout=4)
+    finally:
+        g3.worker.stop()
+    # first run ever (no settings file yet): no note
+    store2 = ConfigStore(tmp_path / "c2.json")
+    g2 = app_mod.DeskGuardApp(qapp, store2, profile=FaceProfile(tmp_path / "f2.json"))
+    g2.start()
+    try:
+        qapp.processEvents()
+        assert store2.load().last_version == __version__ and g2.hud is None
+    finally:
+        g2.worker.stop()
