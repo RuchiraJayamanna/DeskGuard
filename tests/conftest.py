@@ -27,3 +27,17 @@ def wait_until(app, predicate, timeout=5.0):
         time.sleep(0.01)
     app.processEvents()
     return predicate()
+
+
+@pytest.fixture(autouse=True)
+def _no_global_hotkeys(monkeypatch, request):
+    """Tests must not grab real system-wide shortcuts on the developer's PC."""
+    if "real_hotkey" in request.keywords:
+        return
+    registered = set()
+    monkeypatch.setattr("deskguard.win32.register_hotkey", lambda i, m, vk: registered.add(i) or True)
+    monkeypatch.setattr("deskguard.win32.unregister_hotkey", lambda i: registered.discard(i))
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "real_hotkey: register a real system-wide shortcut (Windows only)")

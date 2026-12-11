@@ -253,3 +253,110 @@ class InfoBar(QFrame):
         )
         glyph = {"success": "shield", "warning": "alert", "error": "alert"}.get(severity, "shield")
         self._glyph.set_glyph(glyph, color)
+
+
+class SliderRow(QWidget):
+    """Slider + live value label (e.g. '28 %'). Emits `committed` after a short pause."""
+
+    committed = Signal(int)
+
+    def __init__(self, lo: int, hi: int, suffix: str = "", width: int = 190, parent: QWidget | None = None) -> None:
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QSlider
+
+        super().__init__(parent)
+        self.suffix = suffix
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(lo, hi)
+        self.slider.setFixedWidth(width)
+        self.slider.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.value_label = label("", "caption")
+        self.value_label.setFixedWidth(44)
+        row.addWidget(self.slider)
+        row.addWidget(self.value_label)
+        self._timer = QTimer(self, singleShot=True, interval=120,
+                             timeout=lambda: self.committed.emit(self.slider.value()))
+        self.slider.valueChanged.connect(self._changed)
+        self._quiet = False
+
+    def set_value(self, v: int) -> None:
+        self._quiet = True
+        self.slider.setValue(int(v))
+        self._quiet = False
+        self.value_label.setText(f"{int(v)}{self.suffix}")
+
+    def _changed(self, v: int) -> None:
+        self.value_label.setText(f"{v}{self.suffix}")
+        if not self._quiet:
+            self._timer.start()
+
+
+class HotkeyButton(QFrame):
+    """Shows a shortcut; click, then press a new combination (Esc cancels)."""
+
+    recorded = Signal(str)
+    recording_changed = Signal(bool)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        from PySide6.QtWidgets import QPushButton
+
+        super().__init__(parent)
+        self.text = ""
+        self.recording = False
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.button = QPushButton("")
+        self.button.setMinimumWidth(150)
+        self.button.clicked.connect(self.start)
+        self.button.installEventFilter(self)
+        row.addWidget(self.button)
+
+    def set_text(self, text: str) -> None:
+        self.text = text
+        if not self.recording:
+            self.button.setText(text or "Not set")
+
+    def start(self) -> None:
+        self.recording = True
+        self.button.setText("Press a shortcut…")
+        self.button.setFocus()
+        self.recording_changed.emit(True)
+
+    def stop(self) -> None:
+        self.recording = False
+        self.button.setText(self.text or "Not set")
+        self.recording_changed.emit(False)
+
+    def eventFilter(self, obj, event) -> bool:  # type: ignore[no-untyped-def]  # noqa: N802
+        from PySide6.QtCore import QEvent
+
+        if not self.recording or obj is not self.button:
+            return False
+        if event.type() == QEvent.Type.FocusOut:
+            self.stop()
+            return False
+        if event.type() != QEvent.Type.KeyPress:
+            return False
+        key = event.key()
+        if key == Qt.Key.Key_Escape:
+            self.stop()
+            return True
+        name = None
+        if Qt.Key.Key_A <= key <= Qt.Key.Key_Z or Qt.Key.Key_0 <= key <= Qt.Key.Key_9:
+            name = chr(key)
+        elif Qt.Key.Key_F1 <= key <= Qt.Key.Key_F12:
+            name = f"F{key - Qt.Key.Key_F1 + 1}"
+        if name is None:
+            return True  # a modifier on its own: keep waiting
+        from deskguard.hotkey import format_hotkey
+
+        m = event.modifiers()
+        text = format_hotkey(bool(m & Qt.KeyboardModifier.ControlModifier), bool(m & Qt.KeyboardModifier.AltModifier),
+                             bool(m & Qt.KeyboardModifier.ShiftModifier), bool(m & Qt.KeyboardModifier.MetaModifier),
+                             name)
+        self.stop()
+        self.recorded.emit(text)
+        return True

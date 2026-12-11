@@ -449,7 +449,7 @@ def test_watch_my_back_alerts_and_unloads(qapp, system, tmp_path):
         assert engine.loads == 0  # models are not loaded until the feature is on
         engine.faces = [Face((0.6, 0.3, 0.15, 0.25), 0.95, _vec(0)), Face((0.1, 0.2, 0.08, 0.12), 0.9, _vec(1))]
         w.set_presence(True, 1.0, False, 0.363, 60, "medium")
-        assert wait_until(qapp, lambda: bool(alerts), timeout=5)
+        assert wait_until(qapp, lambda: bool(alerts), timeout=10)  # real outline model loads first
         assert alerts[0][0] == "face" and engine.loads == 1
         assert any(s.me_body is not None for s in states)
         assert w.detector._dynamic_zones  # MOTION ignores the user's body too

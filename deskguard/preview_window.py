@@ -117,6 +117,7 @@ class PreviewWindow(QWidget):
         self._alert_until = 0.0
         self._alert_timer = QTimer(self, singleShot=True, timeout=self.update)
         self._gesture: tuple[str, float] = ("", 0.0)   # pose being held, progress 0..1
+        self._privacy_on = False                        # CCTV privacy mode indicator
 
         self._motion_timer = QTimer(self)
         self._motion_timer.setSingleShot(True)
@@ -137,6 +138,10 @@ class PreviewWindow(QWidget):
 
     def set_presence(self, state: PresenceState | None, enabled: bool) -> None:
         self._presence, self._presence_on = state, enabled
+        self.update()
+
+    def set_privacy_indicator(self, on: bool) -> None:
+        self._privacy_on = on
         self.update()
 
     def set_gesture_progress(self, pose: str, progress: float) -> None:
@@ -239,6 +244,7 @@ class PreviewWindow(QWidget):
         self._paint_zones(p)
         self._paint_presence(p)
         self._paint_gesture(p)
+        self._paint_privacy_chip(p)
 
         motion = time.monotonic() < self._motion_until
         if motion:
@@ -246,7 +252,8 @@ class PreviewWindow(QWidget):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRect(QRectF(r).adjusted(1.5, 1.5, -1.5, -1.5))
             p.setFont(self._bold)
-            badge = QRectF(22 + (18 if self._presence_on and not self._zone_edit else 0),
+            chips = (self._presence_on + self._privacy_on) if not self._zone_edit else 0
+            badge = QRectF(22 + 18 * chips,
                            4 if not self._zone_edit else 26, 62, 15)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(MOTION_RED)
@@ -380,6 +387,22 @@ class PreviewWindow(QWidget):
                 path.lineTo(x, y)
         path.closeSubpath()
         return path
+
+    def _paint_privacy_chip(self, p: QPainter) -> None:
+        """Small blue eye-slash chip next to the status dot while CCTV privacy mode is on."""
+        if not self._privacy_on or self._zone_edit:
+            return
+        cx = 47 if self._presence_on else 29
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 140))
+        p.drawEllipse(QPointF(cx, 11), 8, 8)
+        p.setBrush(QColor("#60cdff"))
+        p.drawEllipse(QPointF(cx, 11), 6, 6)
+        p.setPen(QPen(QColor("#0f172a"), 1.3))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(cx, 11), 3.6, 2.2)
+        p.drawLine(QPointF(cx - 4, 15), QPointF(cx + 4, 7))
 
     def _paint_gesture(self, p: QPainter) -> None:
         """Small ring that fills while the user holds a hand gesture."""

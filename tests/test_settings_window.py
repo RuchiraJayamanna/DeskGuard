@@ -93,7 +93,8 @@ def test_watcher_alert_shows_toast_and_red_tray(qapp, guard):
 def test_quick_menu_is_short(qapp, guard):
     guard._build_menu()
     titles = [a.text() for a in guard.menu.actions() if a.text()]
-    assert "Watch my back" in titles and "Settings…" in titles and len(titles) <= 10
+    assert "Watch my back" in titles and "Settings…" in titles and len(titles) <= 12
+    assert any(t.startswith("CCTV privacy mode") for t in titles)
 
 
 def test_gestures_page_and_actions(qapp, guard, monkeypatch):
@@ -162,3 +163,31 @@ def test_start_in_background(qapp, tmp_path, monkeypatch):
         assert not g.window.isVisible() and not g.worker._visible
     finally:
         g.worker.stop()
+
+
+def test_cctv_privacy_page(qapp, guard):
+    guard.open_settings("cctv")
+    w = guard.settings
+    w.grab()
+    assert w.cctv_preview._you is not None and w.cctv_preview._cam is not None
+    w.c["privacy_mode"].click()
+    assert guard.privacy.enabled and guard.store.load().privacy_mode is True
+    assert "masked" in w.cctv_status.text()
+    box = w.c["privacy_preset"]
+    box.setCurrentIndex(box.findData("strong"))
+    assert guard.store.load().privacy_preset == "strong"
+    assert w.cctv_sliders["privacy_opacity"].slider.value() == 40  # sliders show the preset's values
+    w.cctv_sliders["privacy_opacity"].committed.emit(50)
+    c = guard.store.load()
+    assert (c.privacy_preset, c.privacy_opacity) == ("custom", 50)
+    eff = w.c["privacy_effect"]
+    eff.setCurrentIndex(eff.findData("hatch"))
+    assert guard.privacy.style.effect == "hatch"
+    # shortcut recorder
+    w._hotkey_recorded("Ctrl+Shift+F8")
+    assert guard.store.load().privacy_hotkey == "Ctrl+Shift+F8" and w.cctv_hotkey.text == "Ctrl+Shift+F8"
+    w._hotkey_recorded("Shift+Q")
+    assert "can't be used" in w.cctv_hotkey_card.description.text()
+    w.c["privacy_mode"].click()
+    assert not guard.privacy.enabled
+    guard.privacy.shutdown()

@@ -360,3 +360,36 @@ def lock_workstation() -> bool:
     if not IS_WINDOWS:
         return False
     return bool(_user32.LockWorkStation())
+
+
+# --------------------------------------------------------------------------- #
+# CCTV privacy mode helpers
+# --------------------------------------------------------------------------- #
+if IS_WINDOWS:
+    _user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+    _user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
+    _user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+    _user32.RegisterHotKey.restype = wintypes.BOOL
+    _user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+    _user32.UnregisterHotKey.restype = wintypes.BOOL
+
+
+def exclude_from_capture(hwnd: int) -> bool:
+    """Keep a window out of screenshots / screen sharing (Windows 10 2004+)."""
+    if not IS_WINDOWS:
+        return False
+    WDA_EXCLUDEFROMCAPTURE = 0x00000011
+    return bool(_user32.SetWindowDisplayAffinity(wintypes.HWND(hwnd), WDA_EXCLUDEFROMCAPTURE))
+
+
+def register_hotkey(hotkey_id: int, modifiers: int, vk: int) -> bool:
+    """System-wide shortcut, delivered as WM_HOTKEY to this (GUI) thread."""
+    if not IS_WINDOWS:
+        return False
+    MOD_NOREPEAT = 0x4000
+    return bool(_user32.RegisterHotKey(None, hotkey_id, modifiers | MOD_NOREPEAT, vk))
+
+
+def unregister_hotkey(hotkey_id: int) -> None:
+    if IS_WINDOWS:
+        _user32.UnregisterHotKey(None, hotkey_id)

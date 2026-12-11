@@ -45,10 +45,20 @@ from deskguard.config import (
 )
 from deskguard.ui import theme
 from deskguard.ui.face_setup import FaceSetupPage
-from deskguard.ui.widgets import GlyphLabel, InfoBar, NavButton, SettingCard, ToggleSwitch, label
+from deskguard.ui.widgets import (
+    GlyphLabel,
+    HotkeyButton,
+    InfoBar,
+    NavButton,
+    SettingCard,
+    SliderRow,
+    ToggleSwitch,
+    label,
+)
 
 PAGES = (
     ("watch", "shield", "Watch my back"),
+    ("cctv", "lock", "CCTV privacy"),
     ("gestures", "hand", "Gestures"),
     ("motion", "motion", "Motion"),
     ("camera", "camera", "Camera"),
@@ -103,6 +113,7 @@ class SettingsWindow(QWidget):
 
         self.pages: dict[str, QWidget] = {
             "watch": self._page_watch(),
+            "cctv": self._page_cctv(),
             "gestures": self._page_gestures(),
             "motion": self._page_motion(),
             "camera": self._page_camera(),
@@ -368,6 +379,104 @@ class SettingsWindow(QWidget):
         self._finish(col)
         return area
 
+    def _page_cctv(self) -> QWidget:
+        from deskguard.config import PRIVACY_OPACITY_RANGE, PRIVACY_SIZE_RANGE
+        from deskguard.ui.privacy_preview import PrivacyPreview
+
+        app = self.app
+        area, col = self._page("CCTV privacy", "A light masking layer over all your screens that makes them "
+                                               "harder to read in recordings from a camera behind you.")
+        hero = QFrame()
+        hero.setObjectName("Hero")
+        row = QHBoxLayout(hero)
+        row.setContentsMargins(20, 18, 20, 18)
+        row.setSpacing(18)
+        self.cctv_glyph = GlyphLabel("lock", 48)
+        row.addWidget(self.cctv_glyph)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        text.addWidget(label("CCTV privacy mode", "heroTitle"))
+        self.cctv_status = label("", "caption", wrap=True)
+        text.addWidget(self.cctv_status)
+        row.addLayout(text, 1)
+        row.addWidget(self._toggle("privacy_mode", app.set_privacy_mode))
+        col.addWidget(hero)
+        col.addSpacing(6)
+        col.addWidget(InfoBar("warning", "A camera records the same light you see, so no software can hide your "
+                                         "screen from a camera only. This lowers contrast and adds texture that a "
+                                         "distant, low-resolution, compressed recording resolves badly – it reduces "
+                                         "readability, it does not guarantee privacy. For full protection use a "
+                                         "privacy filter on the screen, or HP Sure View if your laptop has it."))
+
+        col.addWidget(label("Look", "section"))
+        col.addWidget(SettingCard(
+            "view", "Preset", "Light keeps the screen clean for you; Strong masks more for the camera and for you.",
+            self._combo("privacy_preset", [("Light – soft veil", "light"), ("Balanced (recommended)", "balanced"),
+                                           ("Strong", "strong"), ("Custom", "custom")],
+                        lambda v: app.set_privacy_option("privacy_preset", v))))
+        col.addWidget(SettingCard(
+            None, "Masking effect", "Coarser patterns (grain, scanlines) hide more from a distant camera.",
+            self._combo("privacy_effect", [("Plain veil", "veil"), ("Fine mesh", "mesh"), ("Scanlines", "scanlines"),
+                                           ("Grain", "grain"), ("Diagonal hatch", "hatch")],
+                        lambda v: app.set_privacy_option("privacy_effect", v))))
+        self.cctv_sliders: dict[str, SliderRow] = {}
+        for key, title, desc, rng, suffix in (
+            ("privacy_opacity", "Opacity", "How much the layer covers the screen.", PRIVACY_OPACITY_RANGE, " %"),
+            ("privacy_pattern_intensity", "Pattern strength", "0 % = plain veil.", (0, 100), " %"),
+            ("privacy_pattern_size", "Pattern size", "In screen pixels.", PRIVACY_SIZE_RANGE, " px"),
+        ):
+            s = SliderRow(*rng, suffix=suffix)
+            s.committed.connect(lambda v, k=key: None if self._syncing else app.set_privacy_option(k, v))
+            self.cctv_sliders[key] = s
+            col.addWidget(SettingCard(None, title, desc, s))
+        col.addWidget(SettingCard(
+            None, "Tint", "",
+            self._combo("privacy_tint", [("Neutral grey", "grey"), ("Dark", "dark"), ("Warm", "warm"), ("Cool", "cool")],
+                        lambda v: app.set_privacy_option("privacy_tint", v))))
+
+        col.addWidget(label("Preview", "section"))
+        preview_card = QFrame()
+        preview_card.setObjectName("Card")
+        pv = QVBoxLayout(preview_card)
+        pv.setContentsMargins(16, 14, 16, 14)
+        self.cctv_preview = PrivacyPreview()
+        pv.addWidget(self.cctv_preview)
+        self.cctv_preview_note = label("", "caption", wrap=True)
+        pv.addWidget(self.cctv_preview_note)
+        col.addWidget(preview_card)
+
+        col.addWidget(label("Controls", "section"))
+        self.cctv_hotkey = HotkeyButton()
+        self.cctv_hotkey.recorded.connect(self._hotkey_recorded)
+        self.cctv_hotkey.recording_changed.connect(self._hotkey_recording)
+        self.cctv_hotkey_card = SettingCard("window", "Keyboard shortcut", "", self.cctv_hotkey)
+        col.addWidget(self.cctv_hotkey_card)
+        col.addWidget(SettingCard(
+            None, "Show a 'privacy on' badge", "A small pill at the top of each screen, shrinking to a dot after "
+            "3 seconds, so you always know the mode is on.",
+            self._toggle("privacy_badge", lambda on: app.set_privacy_option("privacy_badge", on))))
+        col.addWidget(SettingCard(None, "Turn it off instantly",
+                                  "Your shortcut, the tray menu, or a hand gesture (Gestures page). Quitting "
+                                  "DeskGuard always restores the normal screen."))
+        self._finish(col)
+        return area
+
+    def _hotkey_recording(self, recording: bool) -> None:
+        # Don't let the current global shortcut fire while a new one is being typed.
+        if recording:
+            self.app.hotkey.clear()
+        elif not self.app.hotkey.registered:
+            self.app.hotkey.set_hotkey(self.app.cfg.privacy_hotkey)
+
+    def _hotkey_recorded(self, text: str) -> None:
+        from deskguard.config import valid_hotkey
+
+        if not valid_hotkey(text):
+            self.app.hotkey.set_hotkey(self.app.cfg.privacy_hotkey)
+            self.cctv_hotkey_card.set_description(f"{text} can't be used: include Ctrl, Alt or Win.")
+            return
+        self.app.set_privacy_hotkey(text)
+
     def _page_gestures(self) -> QWidget:
         from deskguard.app import ACTION_LABELS, GESTURE_LABELS, PRIVACY_LABELS
 
@@ -547,6 +656,26 @@ class SettingsWindow(QWidget):
                         "motion_cooldown", "fps", "opacity", "theme", "look_away_s", "privacy_action"):
                 self._set_combo(self.c[key], getattr(c, key))
             self._set_combo(self.c["resolution"], (c.width, c.height))
+            style = app.privacy_style()
+            self.c["privacy_mode"].setChecked(c.privacy_mode)
+            self.c["privacy_badge"].setChecked(c.privacy_badge)
+            for key in ("privacy_preset", "privacy_tint"):
+                self._set_combo(self.c[key], getattr(c, key))
+            self._set_combo(self.c["privacy_effect"], style.effect)
+            self.cctv_sliders["privacy_opacity"].set_value(style.opacity)
+            self.cctv_sliders["privacy_pattern_intensity"].set_value(style.intensity)
+            self.cctv_sliders["privacy_pattern_size"].set_value(style.size)
+            if self.cctv_preview.style != style:
+                self.cctv_preview.set_style(style)
+            drop = self.cctv_preview.camera_drop_db
+            self.cctv_preview_note.setText(
+                f"In this simulation the camera's text signal drops by {drop:.1f} dB with these settings "
+                "(higher = harder to read). It is only a rough model of a ceiling camera about 3 m away; "
+                "your real camera may see more or less.")
+            self.cctv_hotkey.set_text(c.privacy_hotkey)
+            hk = app.hotkey
+            self.cctv_hotkey_card.set_description(
+                hk.error if hk.error else "Click, then press a new combination (Ctrl / Alt / Win + key). Works in any app.")
             for g in HAND_GESTURES:
                 self._set_combo(self.c[f"action_{g}"], c.gesture_actions.get(g, "none"))
             for card in self.gesture_cards:
@@ -601,6 +730,11 @@ class SettingsWindow(QWidget):
         self.status_dot.color = QColor(state_colors.get(self.app.state, pal.warning))
         self.status_dot.update()
         self.status_text.setText(self.app.status_label())
+        on = self.app.privacy.enabled
+        n = len(self.app.privacy.overlays) if on else 0
+        self.cctv_status.setText(f"On – {n} screen{'s' if n != 1 else ''} masked. Turn off any time with "
+                                 f"{self.app.cfg.privacy_hotkey}." if on else "Off – your screens look normal.")
+        self.cctv_glyph.set_glyph("lock", pal.accent if on else pal.text3)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         self.face_page.stop_silently()

@@ -16,6 +16,8 @@ cubicle partition and see who's approaching without turning around.
 - **Gestures** (optional): hand gestures (open palm, thumbs up, peace sign, fist) and head gestures (nod,
   shake, look away) control DeskGuard – only *your* hand and face count.
 - **Background mode:** hide the preview and DeskGuard keeps watching from the tray (camera stays on).
+- **CCTV privacy mode** (optional): a light, click-through masking layer over all your screens that makes
+  them harder to read in recordings from a camera behind you. **Ctrl+Alt+P** turns it on and off.
 - A Windows 11-style **Settings** window (dark/light, follows Windows), plus a short right-click menu for quick actions.
 - Everything stays private: no recording, no screenshots, no audio, no network. Frames exist only in memory;
   your face is stored only as numbers (never a photo) and can be deleted at any time.
@@ -108,6 +110,60 @@ How it decides:
 - Watch my back keeps working while the preview is hidden. Until your face is set up, the person
   closest to the camera is treated as you.
 
+### CCTV privacy mode
+
+For offices with CCTV: a camera mounted high up behind your desk can record your screens. This mode
+lays a light masking layer (a faint tint plus a fine texture) over **every screen**. You keep reading and
+working normally at arm's length; a distant, lower-resolution, compressed recording resolves the dimmer,
+textured text worse.
+
+**Please read the limits.** A camera records the same light you see, so no software can show a clean
+screen to you and a hidden one to a camera. This mode *reduces* readability in recordings; it does **not**
+guarantee privacy. How much it helps depends on:
+
+| Factor | Effect on the camera's view |
+|---|---|
+| Resolution and distance | A close or 4K camera resolves more; a distant 1080p camera much less |
+| Lens / optical zoom | Zoom defeats the masking |
+| Compression (bitrate) | Low-bitrate recordings lose low-contrast detail first – this helps the masking |
+| Shutter speed vs. screen refresh | Can add banding, but this is not something to rely on |
+| Exposure, WDR, IR night mode | Can raise or lower the contrast the camera sees |
+| Angle | A steep angle from above already makes screens harder to read |
+
+For full protection use hardware: a **4-way privacy filter** on the monitor (blocks steep angles such as a
+ceiling camera), or **HP Sure View** if your laptop has it (an eye icon on F1/F2). DeskGuard never
+interacts with CCTV devices, their network or their recordings.
+
+How to use it:
+- **Turn on / off:** **Ctrl+Alt+P** (works in any app; changeable), right-click → *CCTV privacy mode*, a
+  hand gesture (Settings → Gestures), or Settings → **CCTV privacy**. Turning it off is instant.
+- **While on:** a small "CCTV privacy on · Ctrl+Alt+P" badge appears at the top of each screen and shrinks
+  to a dot after 3 s; the tray icon gets a blue eye badge; the preview shows a blue chip.
+- **Look:** presets *Light* (plain veil, 20 %), *Balanced* (grain, 28 %, recommended) and *Strong* (grain,
+  40 %), or *Custom*: masking effect (veil, fine mesh, scanlines, grain, diagonal hatch), opacity 5–60 %,
+  pattern strength 0–100 %, pattern size 1–4 px, tint (grey, dark, warm, cool).
+- **Preview:** the Settings page shows a sample document as you see it next to a simulated distant camera.
+- Clicks, typing and scrolling go straight through the layer; it never takes the keyboard focus. Your own
+  screenshots and Teams/Zoom screen sharing show the clean screen (the layer is excluded from capture,
+  Windows 10 2004+). Every monitor is covered, including ones plugged in later. Quitting DeskGuard always
+  restores the normal screen.
+
+**Simulation** (`python tools\privacy_check.py`): a sample document, then a simulated sharp ceiling camera
+(0.35× screen resolution, slight defocus, sensor noise, JPEG quality 30). "Camera drop" is how much the
+text signal falls compared with no overlay (higher = harder to read); "you" is the same measure for you at
+the desk, where pattern texture counts as noise (the plain veil only dims the text):
+
+| Setting | You (dB) | Camera (dB) | Camera drop |
+|---|---|---|---|
+| No overlay | clean | 14.9 | 0.0 |
+| Light (veil 20 %) | 41.9 | 13.2 | 1.7 |
+| Balanced (grain 28 %) | 6.9 | 9.0 | 5.9 |
+| Strong (grain 40 %) | 0.9 | 4.2 | 10.7 |
+
+Even without the overlay, the simulated camera could not read the small body text, only the bold
+heading; the overlay mainly washes out larger, high-contrast text. Treat these as relative numbers from a
+simple model, not as a promise about your camera.
+
 ### Background mode
 
 Right-click → **Run in background (hide preview)**, or left-click the tray icon. The camera stays on
@@ -137,6 +193,7 @@ a short pause) to repeat. Nod and shake do nothing unless an alert is on screen.
 
 | Page | Options |
 |---|---|
+| CCTV privacy | On/off · Preset (Light / Balanced / Strong / Custom) · Masking effect · Opacity · Pattern strength · Pattern size · Tint · Live preview (you vs. simulated camera) · Keyboard shortcut · "Privacy on" badge |
 | Watch my back | On/off · Your face (set up, set up again, forget) · Alert after 3/5/10/15 s · Also detect people whose face isn't visible · Body outline · Face matching relaxed/normal/strict · Don't repeat alerts within 30 s–5 min · Test alert |
 | Gestures | Hand gestures on/off and the action for each gesture · Nod and shake · Look away for privacy (delay, action) · Try it (shows what DeskGuard sees) |
 | Motion | Motion detection · Sensitivity · Wait between alerts · Ignore zones (edit on preview, clear) · Keep monitoring while hidden · Show the preview on motion |
@@ -150,7 +207,7 @@ the rest of the time.
 
 **Right-click menu (quick actions):** status · Run in background / Show preview · Pause camera ·
 Watch my back · Snooze alerts for 10 min (or Resume alerts) · Hand gestures · Motion detection ·
-Edit ignore zones… · Mirror image · Settings… · Exit.
+Edit ignore zones… · Mirror image · CCTV privacy mode (Ctrl+Alt+P) · Settings… · Exit.
 
 **While hidden:**
 - *Monitoring off (default):* the camera stays open but no frames are read (≈0.3 % CPU).
@@ -223,6 +280,9 @@ through IAMVideoProcAmp/IAMCameraControl and don't rebuild the graph.
 | `deskguard/faces.py` | Face engine (YuNet + SFace, lazy load/unload), your face profile, guided enrolment |
 | `deskguard/presence.py` | Watch my back logic: face tracks, your outline vs. other people, alert timing |
 | `deskguard/segmentation.py` | Person outlines (PP-HumanSeg), mask → outline helpers |
+| `deskguard/privacy_mode.py` | CCTV privacy mode: one click-through overlay per screen, presets, badge, topmost upkeep |
+| `deskguard/privacy_sim.py` | Masking tile renderer (shared by the overlay) and the simple CCTV camera simulation |
+| `deskguard/hotkey.py` | System-wide shortcut (RegisterHotKey + native event filter) |
 | `deskguard/gestures.py` | Hand models (palm + landmarks), hand pose classifier, hold/debounce, head gestures |
 | `deskguard/ui/` | Fluent theme, widgets (toggle switch, cards, progress ring), Settings window, face setup, toast |
 | `deskguard/preview_window.py` | Frameless no-focus window, painting, manual drag/resize, hover buttons, zone editing, Ctrl+wheel zoom / Ctrl+drag pan |
@@ -251,7 +311,7 @@ through IAMVideoProcAmp/IAMCameraControl and don't rebuild the graph.
 python -m pytest -q
 ```
 
-There are 133 tests across eleven files:
+There are 164 tests across thirteen files:
 
 | File | What it covers |
 |---|---|
@@ -263,6 +323,8 @@ There are 133 tests across eleven files:
 | `test_faces.py` | Face profile save/load/forget (numbers only), match thresholds, enrolment rules and timeout, real models load → detect → unload |
 | `test_toast.py` | No-focus flags, live seconds, auto-close after the person leaves, buttons |
 | `test_segmentation.py` | Your outline is a body shape (not a box), kept when your face disappears, torso split from the head is still yours, someone right behind you is split off, other people alert, zones respected, MOTION ignores your exact shape, real model runs |
+| `test_privacy_mode.py` | Overlay is click-through and never focused, on/off instant, shutdown restores the desktop, screens added/removed, pattern painted, mean opacity per effect, 1-px tiles at DPR 1 and 2, grain identical every repaint, tints and presets, simulation (camera readability falls with strength, light veil keeps your view clean), app: hotkey → on, tray/menu/preview indicators, gesture toggle, custom sliders, shortcut already in use |
+| `test_hotkey.py` | Shortcut parsing and validation, error for invalid/used shortcuts, unregistered on exit, a real WM_HOTKEY message reaches the app |
 | `test_gestures.py` | Palm / fist / thumbs up / peace / pointing from 21 points (also mirrored and scaled), hold time, flicker, refractory, only the user's hand counts, nod and shake only when armed, look away after the delay but not looking down, real hand models run |
 | `test_settings_window.py` | Every page paints, controls save settings, outside changes show up, theme switch, window destroyed on close, first-time face setup, alert → toast, short quick menu |
 | `test_preview.py` | No-focus window flags, painting, drag/resize/minimum size, buttons, full app start → menu → hide/show → settings saved, drawing/deleting ignore zones (with mirror), Ctrl+wheel zoom, Ctrl+drag pan |
@@ -306,6 +368,21 @@ written to the log 10 s after start and then every minute. Task Manager's
 ---
 
 ## 6. Measured performance
+
+**Version 1.5.0 – CCTV privacy mode** – synthetic camera, both of this PC's screens, 20 s
+per phase, running from source:
+
+| Phase | CPU | Private | Working set |
+|---|---|---|---|
+| Privacy mode off | 0.32 % | 46.4 MB | 76.0 MB |
+| On, Balanced, idle (includes the fade-in) | 0.52 % | 61.7 MB | 111.8 MB |
+| On, Strong, idle | 0.35 % | 61.7 MB | 111.9 MB |
+| Toggled on/off twice a second (39 toggles, no errors) | 1.17 % | 56.0 MB | 92.9 MB |
+| Off again (overlays freed) | 0.31 % | 56.0 MB | 92.9 MB |
+
+The layer is drawn once and composited by Windows on the GPU, so it adds no measurable CPU while idle.
+Each overlay window holds a full-screen buffer (≈8 MB per 1080p screen) while on; they are freed when
+the mode is turned off (≈10 MB of Qt/allocator caches stays until DeskGuard restarts).
 
 **Version 1.4.0** – synthetic 30 fps camera (so the camera driver's own cost, ≈0.3–0.5 %, is not included),
 a simulated face for "you" (so the face models' cost, measured in 1.3 as ≈+0.4 % CPU and +16 MB, is not
@@ -369,6 +446,13 @@ shrank from 184 MB to 152 MB.
 
 ## 7. Known limitations
 
+- **CCTV privacy mode** reduces how readable your screens are in recordings; it can't hide them from a
+  camera while showing them to you (see *CCTV privacy mode* above). Stronger settings also make the screen
+  less pleasant for you – use the lowest one that works. Exclusive-fullscreen apps (some games, PowerPoint
+  slideshows) can cover the layer, and other always-on-top windows may briefly appear above it until
+  DeskGuard re-asserts its position (every 4 s). A "frosted" Windows-blur effect was considered and left
+  out: its strength can't be adjusted and would make the screen hard to read for you too.
+
 - **Gestures** need your hand clearly in view, in reasonable light, held still for about a second. Hand
   gestures are the heaviest feature (see *Measured performance*), so they are off by default.
 - **Look away** can't tell "turned to talk to someone" from "turned to look at another monitor" – that's
@@ -417,6 +501,8 @@ shrank from 184 MB to 152 MB.
 | 1080p is choppy | Use 640×360. The preview is tiny, so higher resolutions only cost CPU and USB bandwidth. |
 | Image is mirrored the wrong way | Right-click → Mirror image (toggle). |
 | Motion alerts when I move | Turn on Watch my back, or right-click → Edit ignore zones… and draw over yourself. |
+| Ctrl+Alt+P does nothing | Another app already uses it: Settings → CCTV privacy → *Keyboard shortcut* shows this; click it and press another combination. |
+| Screen looks grainy / dim | That's CCTV privacy mode: press your shortcut, or choose the *Light* preset or a lower opacity. |
 | A gesture isn't recognised | Settings → Gestures → *Try it* shows what DeskGuard sees. Face the palm to the camera, keep the hand near your body, and hold still for a second. |
 | Gestures fire by accident | Change that gesture's action to *Do nothing*, or turn hand gestures off. |
 | Alerts about me | Settings → Watch my back → Your face → **Set up again** in your usual light, or set Face matching to *Relaxed*. |

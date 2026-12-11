@@ -18,7 +18,7 @@ STATUS_COLORS = {
 _cache: dict[str, QIcon] = {}
 
 
-def draw_icon(size: int, status: str | None) -> QPixmap:
+def draw_icon(size: int, status: str | None, privacy: bool = False) -> QPixmap:
     s = float(size)
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
@@ -39,16 +39,29 @@ def draw_icon(size: int, status: str | None) -> QPixmap:
         p.drawEllipse(QPointF(s * 0.80, s * 0.20), s * 0.17, s * 0.17)
         p.setBrush(QColor(STATUS_COLORS.get(status, "#9ca3af")))
         p.drawEllipse(QPointF(s * 0.80, s * 0.20), s * 0.12, s * 0.12)
+    if privacy:  # CCTV privacy mode: blue eye-slash badge, bottom-left
+        from PySide6.QtGui import QPen
+
+        c = QPointF(s * 0.24, s * 0.76)
+        p.setBrush(QColor("#1f2937"))
+        p.drawEllipse(c, s * 0.22, s * 0.22)
+        p.setBrush(QColor("#60cdff"))
+        p.drawEllipse(c, s * 0.17, s * 0.17)
+        pen = QPen(QColor("#0f172a"), max(1.0, s * 0.05))
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(c, s * 0.10, s * 0.06)
+        p.drawLine(QPointF(c.x() - s * 0.11, c.y() + s * 0.10), QPointF(c.x() + s * 0.11, c.y() - s * 0.10))
     p.end()
     return pm
 
 
-def icon(status: str | None = None) -> QIcon:
-    key = status or ""
+def icon(status: str | None = None, privacy: bool = False) -> QIcon:
+    key = (status or "") + ("+privacy" if privacy else "")
     if key not in _cache:
         ic = QIcon()
         for size in (16, 20, 24, 32, 48, 64, 256):
-            ic.addPixmap(draw_icon(size, status))
+            ic.addPixmap(draw_icon(size, status, privacy))
         _cache[key] = ic
     return _cache[key]
 

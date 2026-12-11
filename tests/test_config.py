@@ -78,7 +78,7 @@ def test_v1_defaults_migrate_to_wide_view():
     old = {"width": 640, "height": 480, "window_w": 240, "window_h": 150, "fps": 15}
     cfg = from_dict(old)
     assert (cfg.width, cfg.height, cfg.window_w, cfg.window_h, cfg.fps) == (640, 360, 256, 144, 15)
-    assert cfg.flip_h is True and cfg.config_version == 4
+    assert cfg.flip_h is True and cfg.config_version == 5
     assert old["width"] == 640 and old["height"] == 480  # input not mutated
 
 
@@ -119,3 +119,23 @@ def test_gesture_fields():
     bad = from_dict({"gesture_actions": {"wave": "dismiss"}, "look_away_s": 9, "privacy_action": "format_c",
                      "config_version": 4})
     assert bad.gesture_actions == d.gesture_actions and bad.look_away_s == 2 and bad.privacy_action == "show_desktop"
+
+
+def test_privacy_mode_fields():
+    from deskguard.config import valid_hotkey
+
+    d = Config()
+    assert (d.privacy_mode, d.privacy_preset, d.privacy_opacity, d.privacy_effect, d.privacy_pattern_intensity,
+            d.privacy_pattern_size, d.privacy_tint, d.privacy_badge, d.privacy_hotkey) == (
+        False, "balanced", 28, "grain", 60, 3, "grey", True, "Ctrl+Alt+P")
+    cfg = from_dict({"privacy_mode": True, "privacy_opacity": 40, "privacy_effect": "grain",
+                     "privacy_pattern_size": 3, "privacy_tint": "dark", "privacy_hotkey": "Ctrl+Shift+F9",
+                     "config_version": 5})
+    assert (cfg.privacy_mode, cfg.privacy_opacity, cfg.privacy_effect, cfg.privacy_pattern_size,
+            cfg.privacy_tint, cfg.privacy_hotkey) == (True, 40, "grain", 3, "dark", "Ctrl+Shift+F9")
+    bad = from_dict({"privacy_opacity": 90, "privacy_effect": "laser", "privacy_pattern_size": 9,
+                     "privacy_tint": "pink", "privacy_hotkey": "Shift+P", "privacy_pattern_intensity": -1,
+                     "config_version": 5})
+    assert (bad.privacy_opacity, bad.privacy_effect, bad.privacy_pattern_size, bad.privacy_tint,
+            bad.privacy_hotkey, bad.privacy_pattern_intensity) == (28, "grain", 3, "grey", "Ctrl+Alt+P", 60)
+    assert valid_hotkey("Win+F12") and valid_hotkey("Alt+7") and not valid_hotkey("P") and not valid_hotkey("Ctrl+F13")

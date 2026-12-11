@@ -37,6 +37,7 @@ GESTURE_LABELS = {
 ACTION_LABELS = {
     "toggle_preview": "Hide / show preview", "dismiss": "Dismiss the alert",
     "snooze": f"Snooze alerts for {SNOOZE_MIN} min", "toggle_watch": "Pause / resume Watch my back",
+    "toggle_privacy": "CCTV privacy mode on / off",
     "none": "Do nothing",
 }
 PRIVACY_LABELS = {"show_desktop": "Show the desktop", "lock": "Lock the PC", "hide_preview": "Hide the preview"}
@@ -67,6 +68,13 @@ class DeskGuardApp(QObject):
         self._alert_active = False
         self.toast = None       # ToastWindow, created on first alert
         self.hud = None         # HudPill, created on first gesture
+        from deskguard.hotkey import GlobalHotkey
+        from deskguard.privacy_mode import PrivacyMode
+
+        self.privacy = PrivacyMode(keep_above=self._own_topmost_windows)
+        self.privacy.changed.connect(self._on_privacy_changed)
+        self.hotkey = GlobalHotkey()
+        self.hotkey.activated.connect(self.toggle_privacy_mode)
         self._snoozed_until = 0.0
         self.settings = None    # SettingsWindow, created when opened
         self.diag = diag  # --diag: log RAM/CPU every minute
@@ -149,6 +157,10 @@ class DeskGuardApp(QObject):
         self._apply_motion()
         self._apply_presence()
         self._apply_gestures()
+        self.hotkey.set_hotkey(cfg.privacy_hotkey)
+        self._apply_privacy_style()  # after the hotkey, so the badge can name it
+        if cfg.privacy_mode:
+            self.privacy.set_enabled(True)
         self.worker.set_release_when_hidden(cfg.release_when_hidden)
         background = cfg.start_in_background and QSystemTrayIcon.isSystemTrayAvailable()
         self.worker.set_visible(not background)
@@ -180,6 +192,8 @@ class DeskGuardApp(QObject):
             self.toast.hide()
         if self.hud is not None:
             self.hud.hide()
+        self.privacy.shutdown()   # always restore the normal desktop
+        self.hotkey.shutdown()
         if self.settings is not None:
             self.settings.close()
         if not self.worker.stop(3000):
@@ -361,12 +375,14 @@ class DeskGuardApp(QObject):
             return
         if self._tray_alert_timer.isActive():
             return
-        self.tray.setIcon(icons.icon(self.state))
+        privacy = self.privacy.enabled
+        self.tray.setIcon(icons.icon(self.state, privacy))
         label = self.status_label()
         size = self.worker.actual_size
         detail = f" ({size[0]}×{size[1]} @ {self.cfg.fps} fps)" if self.state == "live" and size else ""
         hidden = "" if self.window.isVisible() else " · preview hidden"
-        self.tray.setToolTip(f"{APP_NAME} – {label}{detail}{hidden}")
+        cctv = " · CCTV privacy on" if privacy else ""
+        self.tray.setToolTip(f"{APP_NAME} – {label}{detail}{hidden}{cctv}")
 
     # ------------------------------------------------------------------ #
     # Settings changes
@@ -648,6 +664,8 @@ class DeskGuardApp(QObject):
         elif action == "snooze":
             self.snooze_alerts(SNOOZE_MIN)
             self.show_hud("snooze", f"Alerts snoozed for {SNOOZE_MIN} min")
+        elif action == "toggle_privacy":
+            self.toggle_privacy_mode()
         elif action == "toggle_watch":
             on = not self.cfg.presence_enabled
             self.set_cfg("presence_enabled", on, self._apply_presence)  # no Settings window from a gesture
@@ -691,6 +709,66 @@ class DeskGuardApp(QObject):
     @property
     def snoozed(self) -> bool:
         return time.monotonic() < self._snoozed_until
+
+    # ------------------------------------------------------------------ #
+    # CCTV privacy mode
+    # ------------------------------------------------------------------ #
+    def privacy_style(self):  # type: ignore[no-untyped-def]
+        from deskguard.privacy_mode import PRESETS
+        from deskguard.privacy_sim import MaskStyle
+
+        c = self.cfg
+        if c.privacy_preset in PRESETS:
+            base = PRESETS[c.privacy_preset]
+            return MaskStyle(base.effect, base.opacity, base.intensity, base.size, c.privacy_tint)
+        return MaskStyle(c.privacy_effect, c.privacy_opacity, c.privacy_pattern_intensity,
+                         c.privacy_pattern_size, c.privacy_tint)
+
+    def _apply_privacy_style(self) -> None:
+        hk = self.cfg.privacy_hotkey if self.hotkey.registered else ""
+        self.privacy.set_style(self.privacy_style(), self.cfg.privacy_badge, hk)
+
+    def set_privacy_mode(self, on: bool) -> None:
+        self.privacy.set_enabled(on)      # screens first (instant), then save
+        self.set_cfg("privacy_mode", on)
+
+    def toggle_privacy_mode(self) -> None:
+        self.set_privacy_mode(not self.privacy.enabled)
+        self.show_hud("lock", "CCTV privacy on" if self.privacy.enabled else "CCTV privacy off")
+
+    def set_privacy_option(self, name: str, value) -> None:  # type: ignore[no-untyped-def]
+        if name in ("privacy_opacity", "privacy_effect", "privacy_pattern_intensity", "privacy_pattern_size"):
+            # Touching a slider switches to a custom look, starting from the current preset.
+            if self.cfg.privacy_preset != "custom":
+                s = self.privacy_style()
+                c = self.cfg
+                c.privacy_effect, c.privacy_opacity = s.effect, s.opacity
+                c.privacy_pattern_intensity, c.privacy_pattern_size = s.intensity, s.size
+                c.privacy_preset = "custom"
+        self.set_cfg(name, value, self._apply_privacy_style)
+
+    def set_privacy_hotkey(self, text: str) -> bool:
+        ok = self.hotkey.set_hotkey(text)
+        if ok:
+            self.set_cfg("privacy_hotkey", text)
+        else:
+            self.hotkey.set_hotkey(self.cfg.privacy_hotkey)  # keep the previous one working
+        self._apply_privacy_style()
+        self.changed.emit()
+        return ok
+
+    def _on_privacy_changed(self, on: bool) -> None:
+        self.window.set_privacy_indicator(on)
+        self._update_tray()
+        self.status_changed.emit()
+
+    def _own_topmost_windows(self) -> list[int]:
+        """DeskGuard's own windows that must stay above the privacy overlay."""
+        hwnds = []
+        for w in (self.window, self.toast, self.hud):
+            if w is not None and w.isVisible():
+                hwnds.append(int(w.winId()))
+        return hwnds
 
     def show_hud(self, glyph: str, text: str) -> None:
         if self.hud is None:
@@ -786,6 +864,8 @@ class DeskGuardApp(QObject):
         self._action(m, "Motion detection", lambda on: self.set_motion_option("motion_enabled", on), c.motion_enabled)
         self._action(m, "Edit ignore zones…", self.edit_zones, enabled=self._raw_size is not None)
         self._action(m, "Mirror image", lambda on: self.set_view(flip_h=on), c.flip_h)
+        hk = f" ({c.privacy_hotkey})" if self.hotkey.registered else ""
+        self._action(m, f"CCTV privacy mode{hk}", self.set_privacy_mode, self.privacy.enabled)
         m.addSeparator()
 
         self._action(m, "Settings…", self.open_settings)

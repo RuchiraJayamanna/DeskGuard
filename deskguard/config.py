@@ -35,19 +35,25 @@ ALERT_COOLDOWN_CHOICES: tuple[int, ...] = (30, 60, 120, 300)
 STRICTNESS_CHOICES: tuple[str, ...] = ("relaxed", "normal", "strict")
 THEME_CHOICES: tuple[str, ...] = ("system", "dark", "light")
 HAND_GESTURES: tuple[str, ...] = ("palm", "thumbs_up", "peace", "fist")
-GESTURE_ACTIONS: tuple[str, ...] = ("toggle_preview", "dismiss", "snooze", "toggle_watch", "none")
+GESTURE_ACTIONS: tuple[str, ...] = ("toggle_preview", "dismiss", "snooze", "toggle_watch", "toggle_privacy", "none")
 DEFAULT_GESTURE_ACTIONS: dict[str, str] = {
     "palm": "toggle_preview", "thumbs_up": "dismiss", "peace": "snooze", "fist": "toggle_watch",
 }
 LOOK_AWAY_CHOICES: tuple[int, ...] = (1, 2, 3)
 PRIVACY_ACTIONS: tuple[str, ...] = ("show_desktop", "lock", "hide_preview")
+PRIVACY_EFFECTS: tuple[str, ...] = ("veil", "mesh", "scanlines", "grain", "hatch")
+PRIVACY_TINTS: tuple[str, ...] = ("grey", "dark", "warm", "cool")
+PRIVACY_PRESETS: tuple[str, ...] = ("light", "balanced", "strong", "custom")
+PRIVACY_OPACITY_RANGE = (5, 60)
+PRIVACY_SIZE_RANGE = (1, 4)
+HOTKEY_PATTERN = r"^(Ctrl\+)?(Alt\+)?(Shift\+)?(Win\+)?([A-Z0-9]|F(?:[1-9]|1[0-2]))$"
 
 MIN_WINDOW_W, MIN_WINDOW_H = 160, 100
 MAX_WINDOW_W, MAX_WINDOW_H = 1920, 1200
 
 MAX_ZONES = 8
 MAX_CAMERAS_WITH_PROPS = 8
-CONFIG_VERSION = 4
+CONFIG_VERSION = 5
 
 # Hardware camera properties DeskGuard may save and re-apply (name -> cv2 CAP_PROP_* name).
 CAMERA_PROPS: dict[str, str] = {
@@ -135,6 +141,16 @@ class Config:
     privacy_action: str = "show_desktop"
     # Start with the preview hidden (camera on, everything keeps working).
     start_in_background: bool = False
+    # CCTV privacy mode: a click-through masking overlay on every screen (off by default).
+    privacy_mode: bool = False
+    privacy_preset: str = "balanced"   # light | balanced | strong | custom (sliders below)
+    privacy_opacity: int = 28
+    privacy_effect: str = "grain"
+    privacy_pattern_intensity: int = 60
+    privacy_pattern_size: int = 3
+    privacy_tint: str = "grey"
+    privacy_badge: bool = True
+    privacy_hotkey: str = "Ctrl+Alt+P"
     config_version: int = CONFIG_VERSION
 
 
@@ -195,7 +211,31 @@ def _valid(name: str, value: Any, default: Any) -> bool:
         return type(value) is int and value in LOOK_AWAY_CHOICES
     if name == "privacy_action":
         return value in PRIVACY_ACTIONS
+    if name == "privacy_opacity":
+        return type(value) is int and PRIVACY_OPACITY_RANGE[0] <= value <= PRIVACY_OPACITY_RANGE[1]
+    if name == "privacy_preset":
+        return value in PRIVACY_PRESETS
+    if name == "privacy_effect":
+        return value in PRIVACY_EFFECTS
+    if name == "privacy_pattern_intensity":
+        return type(value) is int and 0 <= value <= 100
+    if name == "privacy_pattern_size":
+        return type(value) is int and PRIVACY_SIZE_RANGE[0] <= value <= PRIVACY_SIZE_RANGE[1]
+    if name == "privacy_tint":
+        return value in PRIVACY_TINTS
+    if name == "privacy_hotkey":
+        return valid_hotkey(value)
     return False
+
+
+def valid_hotkey(value: Any) -> bool:
+    """'Ctrl+Alt+P'-style shortcut with at least one of Ctrl / Alt / Win."""
+    import re
+
+    if not isinstance(value, str):
+        return False
+    m = re.match(HOTKEY_PATTERN, value)
+    return bool(m) and bool(m.group(1) or m.group(2) or m.group(4))
 
 
 def _num(value: Any) -> bool:
