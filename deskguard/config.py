@@ -53,7 +53,7 @@ MAX_WINDOW_W, MAX_WINDOW_H = 1920, 1200
 
 MAX_ZONES = 8
 MAX_CAMERAS_WITH_PROPS = 8
-CONFIG_VERSION = 5
+CONFIG_VERSION = 6
 
 # Hardware camera properties DeskGuard may save and re-apply (name -> cv2 CAP_PROP_* name).
 CAMERA_PROPS: dict[str, str] = {
@@ -151,6 +151,8 @@ class Config:
     privacy_tint: str = "grey"
     privacy_badge: bool = True
     privacy_hotkey: str = "Ctrl+Alt+P"
+    # Updates: checked only when the user asks. ISO time of the last check ("" = never).
+    last_update_check: str = ""
     config_version: int = CONFIG_VERSION
 
 
@@ -225,6 +227,8 @@ def _valid(name: str, value: Any, default: Any) -> bool:
         return value in PRIVACY_TINTS
     if name == "privacy_hotkey":
         return valid_hotkey(value)
+    if name == "last_update_check":
+        return isinstance(value, str) and len(value) <= 40
     return False
 
 

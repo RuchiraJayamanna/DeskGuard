@@ -91,6 +91,15 @@ def set_topmost(hwnd: int, on_top: bool) -> bool:
 _app_mutex = None
 
 
+def release_app_mutex() -> None:
+    """Let go of the single-instance mutex (before an update installs over us)."""
+    global _app_mutex
+    if IS_WINDOWS and _app_mutex:
+        _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        _kernel32.CloseHandle(_app_mutex)
+    _app_mutex = None
+
+
 def hold_app_mutex(name: str = "DeskGuard.SingleInstance.Mutex") -> None:
     """Create a named mutex for the process lifetime. The installer uses it to
     detect a running DeskGuard and ask the user to close it before updating."""

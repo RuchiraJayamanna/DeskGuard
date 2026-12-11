@@ -19,7 +19,9 @@ cubicle partition and see who's approaching without turning around.
 - **CCTV privacy mode** (optional): a light, click-through masking layer over all your screens that makes
   them harder to read in recordings from a camera behind you. **Ctrl+Alt+P** turns it on and off.
 - A Windows 11-style **Settings** window (dark/light, follows Windows), plus a short right-click menu for quick actions.
-- Everything stays private: no recording, no screenshots, no audio, no network. Frames exist only in memory;
+- **Check for updates** (manual): finds a newer version on GitHub and installs it, then reopens DeskGuard.
+- Everything stays private: no recording, no screenshots, no audio, and no network use except when you press
+  *Check for updates*. Frames exist only in memory;
   your face is stored only as numbers (never a photo) and can be deleted at any time.
 
 ---
@@ -44,6 +46,8 @@ Command-line options:
 |---|---|
 | `--diag` | Logs RAM and CPU every minute (use for measurements) |
 | `--reset` | Restores default settings |
+| `--check-updates` | Checks GitHub for a newer version, writes the result to the log and exits |
+| `--update` | Downloads, verifies and installs a newer version (built exe only), then reopens DeskGuard – handy for IT scripts |
 
 ## 2. Build the .exe
 
@@ -164,6 +168,37 @@ Even without the overlay, the simulated camera could not read the small body tex
 heading; the overlay mainly washes out larger, high-contrast text. Treat these as relative numbers from a
 simple model, not as a promise about your camera.
 
+### Updates
+
+Right-click the preview or tray icon → **Check for updates…**, or Settings → Window & app → **Check for
+updates**. DeskGuard looks at the latest release of
+[github.com/RuchiraJayamanna/DeskGuard](https://github.com/RuchiraJayamanna/DeskGuard/releases):
+
+- **Up to date:** it says so.
+- **New version:** it shows what's new, with **Update now** / **Later** / **View on GitHub**. *Update now*
+  downloads the installer, checks its SHA-256 checksum, closes DeskGuard, installs the new version silently
+  **into the folder DeskGuard runs from**, and reopens it. Settings and your face profile are kept (they live
+  in `%APPDATA%` / `%LOCALAPPDATA%`, not in the program folder).
+- **Problems** (offline, GitHub rate limit, damaged download) are explained, and nothing is installed.
+
+Privacy and safety:
+- DeskGuard **only goes online when you press the button** – never on its own. The request asks GitHub for
+  the latest release; it sends a generic `User-Agent` and nothing about you or your PC.
+- Downloads come only from GitHub addresses over HTTPS and must match the published SHA-256 checksum. This
+  protects against corrupted or tampered downloads; it can't protect against a compromised GitHub account
+  (the installer isn't code-signed).
+- Running from source (`python main.py`) the check works, but updating is done with `git pull`.
+- Versions before 1.6.0 have no updater: install 1.6.0 by hand once; later versions update themselves.
+
+**Publishing a new version** (for whoever maintains DeskGuard):
+1. Raise the version in `deskguard/__init__.py` (e.g. `1.6.1`) and run `build.bat`. It builds
+   `dist\DeskGuard-Setup-1.6.1.exe` and, through `tools\make_release.py`, its
+   `DeskGuard-Setup-1.6.1.exe.sha256` and a `release-notes-1.6.1.md` template.
+2. On GitHub: *Releases → Draft a new release*, tag **`v1.6.1`**, title `DeskGuard 1.6.1`, paste the notes,
+   attach **both** files, leave *pre-release* unticked, **Publish**.
+   Or set a `GITHUB_TOKEN` environment variable and run `python tools\make_release.py --publish`.
+3. Every DeskGuard 1.6.0+ that presses *Check for updates* is offered the new version.
+
 ### Background mode
 
 Right-click → **Run in background (hide preview)**, or left-click the tray icon. The camera stays on
@@ -199,7 +234,7 @@ a short pause) to repeat. Nod and shake do nothing unless an alert is on screen.
 | Motion | Motion detection · Sensitivity · Wait between alerts · Ignore zones (edit on preview, clear) · Keep monitoring while hidden · Show the preview on motion |
 | Camera | Camera (by name; listing never opens a camera) · Resolution 640×360 (recommended) / 848×480 / 1280×720 / 1920×1080 / 640×480 · Frame rate 10/15 fps · Camera settings… (driver dialog) · Forget saved camera settings · Pause camera · Turn the camera off when hidden |
 | View | Mirror (on by default) · Flip upside-down · Rotate 180° · Digital zoom 1–4× · Fill the window |
-| Window & app | Start in background · Always on top · Opacity · Theme (Windows setting / dark / light) · Start with Windows · Reset preview position · Log folder |
+| Window & app | Start in background · Always on top · Opacity · Theme (Windows setting / dark / light) · Start with Windows · Reset preview position · Log folder · About & updates (version, last check, Check for updates) |
 | Privacy | What is stored and where · Delete my face data |
 
 The Settings window is created when you open it and destroyed when you close it, so it uses no memory
@@ -207,7 +242,7 @@ the rest of the time.
 
 **Right-click menu (quick actions):** status · Run in background / Show preview · Pause camera ·
 Watch my back · Snooze alerts for 10 min (or Resume alerts) · Hand gestures · Motion detection ·
-Edit ignore zones… · Mirror image · CCTV privacy mode (Ctrl+Alt+P) · Settings… · Exit.
+Edit ignore zones… · Mirror image · CCTV privacy mode (Ctrl+Alt+P) · Settings… · Check for updates… · Exit.
 
 **While hidden:**
 - *Monitoring off (default):* the camera stays open but no frames are read (≈0.3 % CPU).
@@ -283,6 +318,8 @@ through IAMVideoProcAmp/IAMCameraControl and don't rebuild the graph.
 | `deskguard/privacy_mode.py` | CCTV privacy mode: one click-through overlay per screen, presets, badge, topmost upkeep |
 | `deskguard/privacy_sim.py` | Masking tile renderer (shared by the overlay) and the simple CCTV camera simulation |
 | `deskguard/hotkey.py` | System-wide shortcut (RegisterHotKey + native event filter) |
+| `deskguard/updater.py` | Manual update check (GitHub Releases), verified download, silent install over the running folder |
+| `deskguard/update_worker.py`, `deskguard/ui/update_dialog.py` | Update check/download off the GUI thread; the Updates window |
 | `deskguard/gestures.py` | Hand models (palm + landmarks), hand pose classifier, hold/debounce, head gestures |
 | `deskguard/ui/` | Fluent theme, widgets (toggle switch, cards, progress ring), Settings window, face setup, toast |
 | `deskguard/preview_window.py` | Frameless no-focus window, painting, manual drag/resize, hover buttons, zone editing, Ctrl+wheel zoom / Ctrl+drag pan |
@@ -311,7 +348,7 @@ through IAMVideoProcAmp/IAMCameraControl and don't rebuild the graph.
 python -m pytest -q
 ```
 
-There are 164 tests across thirteen files:
+There are 197 tests across fifteen files:
 
 | File | What it covers |
 |---|---|
@@ -324,6 +361,8 @@ There are 164 tests across thirteen files:
 | `test_toast.py` | No-focus flags, live seconds, auto-close after the person leaves, buttons |
 | `test_segmentation.py` | Your outline is a body shape (not a box), kept when your face disappears, torso split from the head is still yours, someone right behind you is split off, other people alert, zones respected, MOTION ignores your exact shape, real model runs |
 | `test_privacy_mode.py` | Overlay is click-through and never focused, on/off instant, shutdown restores the desktop, screens added/removed, pattern painted, mean opacity per effect, 1-px tiles at DPR 1 and 2, grain identical every repaint, tints and presets, simulation (camera readability falls with strength, light veil keeps your view clean), app: hotkey → on, tray/menu/preview indicators, gesture toggle, custom sliders, shortcut already in use |
+| `test_updater.py` | Against a local fake GitHub API: version parsing, newer / same / older, draft and pre-release ignored, missing assets, 404 / 403 / 500, malformed answer, offline, allow-listed HTTPS hosts only, download with progress, checksum OK / mismatch (file deleted), invalid checksum file, cancel, size limit, installer arguments (silent, same folder, relaunch), cleanup of old downloads |
+| `test_update_dialog.py` | Up to date, error + retry, update available → download → install hand-over (mutex released, installer started, DeskGuard quits), failed download installs nothing, source mode offers `git pull`, installer start failure keeps DeskGuard running, menu item and Settings card |
 | `test_hotkey.py` | Shortcut parsing and validation, error for invalid/used shortcuts, unregistered on exit, a real WM_HOTKEY message reaches the app |
 | `test_gestures.py` | Palm / fist / thumbs up / peace / pointing from 21 points (also mirrored and scaled), hold time, flicker, refractory, only the user's hand counts, nod and shake only when armed, look away after the delay but not looking down, real hand models run |
 | `test_settings_window.py` | Every page paints, controls save settings, outside changes show up, theme switch, window destroyed on close, first-time face setup, alert → toast, short quick menu |
@@ -501,6 +540,8 @@ shrank from 184 MB to 152 MB.
 | 1080p is choppy | Use 640×360. The preview is tiny, so higher resolutions only cost CPU and USB bandwidth. |
 | Image is mirrored the wrong way | Right-click → Mirror image (toggle). |
 | Motion alerts when I move | Turn on Watch my back, or right-click → Edit ignore zones… and draw over yourself. |
+| "Couldn't check for updates" | Offline, behind a proxy that blocks GitHub, or GitHub's hourly limit was reached – try again later or download from the releases page. |
+| Update didn't reopen DeskGuard | Start it from the Start menu; the installer's log is in `%LOCALAPPDATA%\DeskGuard\updates\install.log`. |
 | Ctrl+Alt+P does nothing | Another app already uses it: Settings → CCTV privacy → *Keyboard shortcut* shows this; click it and press another combination. |
 | Screen looks grainy / dim | That's CCTV privacy mode: press your shortcut, or choose the *Light* preset or a lower opacity. |
 | A gesture isn't recognised | Settings → Gestures → *Try it* shows what DeskGuard sees. Face the palm to the camera, keep the hand near your body, and hold still for a second. |

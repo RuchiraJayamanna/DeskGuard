@@ -64,12 +64,14 @@ if not defined ISCC (
 echo.
 echo Building installer...
 "%ISCC%" /Q /DAppVersion=%VER% installer\deskguard.iss || goto :fail
+"%VPY%" tools\make_release.py --version %VER% || goto :fail
 
 echo.
 echo ===========================================================================
 echo  Done!
 echo    Installer : dist\DeskGuard-Setup-%VER%.exe
 echo    App       : dist\DeskGuard\DeskGuard.exe
+echo    Release   : publish dist\DeskGuard-Setup-%VER%.exe and its .sha256 on GitHub (see README, "Updates")
 echo ===========================================================================
 start "" explorer.exe "%CD%\dist"
 goto :end

@@ -4,6 +4,8 @@ Usage:
     python main.py            normal start
     python main.py --diag     also log RAM/CPU every minute (for measurements)
     python main.py --reset    restore default settings before starting
+    python main.py --check-updates   check GitHub for a newer version, print the result and exit
+    DeskGuard.exe --update           download, verify and install a newer version, then reopen it
 """
 
 from __future__ import annotations
@@ -80,10 +82,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog=APP_NAME)
     parser.add_argument("--diag", action="store_true", help="log RAM/CPU usage every minute")
     parser.add_argument("--reset", action="store_true", help="restore default settings")
+    parser.add_argument("--check-updates", action="store_true", help="check for a newer version and exit")
+    parser.add_argument("--update", action="store_true", help="install a newer version if there is one")
     args = parser.parse_args()
 
     setup_logging()
     log = logging.getLogger(APP_NAME)
+
+    if args.check_updates or args.update:
+        from deskguard import updater
+
+        return updater.run_cli(install=args.update, log_fn=log.info)
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
@@ -104,6 +113,10 @@ def main() -> int:
 
     win32.hold_app_mutex()  # lets the installer detect a running copy
 
+    from deskguard import updater
+
+    updater.cleanup_old_downloads()  # installers left from a finished update
+
     store = ConfigStore()
     if args.reset:
         try:
@@ -117,6 +130,7 @@ def main() -> int:
 
     try:
         guard = DeskGuardApp(app, store, diag=args.diag)
+        guard.instance_lock = lock
         guard.start()
         code = app.exec()
     except Exception:

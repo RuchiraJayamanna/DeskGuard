@@ -550,6 +550,10 @@ class SettingsWindow(QWidget):
         col.addWidget(SettingCard(None, "Preview position", "Move the preview back to the top-right corner.",
                                   self._button("Reset", app.reset_geometry)))
         col.addWidget(SettingCard(None, "Log file", str(log_dir()), self._button("Open folder", app.open_log_folder)))
+        col.addWidget(label("About & updates", "section"))
+        self.update_card = SettingCard("shield", f"DeskGuard {__version__}", "",
+                                       self._button("Check for updates", app.check_for_updates, accent=True))
+        col.addWidget(self.update_card)
         self._finish(col)
         return area
 
@@ -715,6 +719,9 @@ class SettingsWindow(QWidget):
             self.privacy_face.set_description(
                 f"Saved as numbers only (no photo) in {app.profile.path}" if enrolled else "Not set up – nothing stored.")
             self.privacy_face_btn.setEnabled(enrolled)
+            last = c.last_update_check.replace("T", " ") if c.last_update_check else "never"
+            self.update_card.set_description(f"Last checked: {last}. DeskGuard only goes online when you press "
+                                             "this; nothing about you is sent.")
         finally:
             self._syncing = False
         self._sync_status()

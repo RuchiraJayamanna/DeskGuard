@@ -8,7 +8,6 @@ ROOT = Path(SPECPATH)
 EXCLUDES = [
     # stdlib modules DeskGuard never uses
     "tkinter", "unittest", "pydoc", "doctest", "sqlite3", "xmlrpc", "lib2to3", "pytest",
-    "ssl", "_ssl",  # no network use at all (socket stays: logging.handlers imports it)
     # Qt modules DeskGuard never uses (only QtCore/QtGui/QtWidgets are needed)
     "PySide6.QtNetwork", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuickWidgets",
     "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets", "PySide6.QtSvg", "PySide6.QtSvgWidgets",
@@ -34,12 +33,12 @@ a = Analysis(
 # Everything below is unused by DeskGuard and safe to drop (~30 MB):
 #   opengl32sw.dll        software OpenGL fallback (we paint with the raster engine)
 #   Qt6Network / Qt6Svg   pulled in only by plugins we don't ship
-#   libssl / libcrypto    OpenSSL (no network; hashlib falls back to built-in hashes)
+#   (libssl / libcrypto / _ssl / _hashlib are KEPT: "Check for updates" uses HTTPS.
+#    They are only loaded when the user presses that button.)
 # Qt plugins: only the Windows platform plugin and the native style are needed
 # (icons are drawn with QPainter, no image files are loaded).
 DROP_FILES = {
     "opengl32sw.dll", "qt6network.dll", "qt6svg.dll",
-    "libssl-3.dll", "libcrypto-3.dll", "_ssl.pyd", "_hashlib.pyd",
 }
 KEEP_PLUGINS = ("platforms/qwindows.dll", "styles/")
 

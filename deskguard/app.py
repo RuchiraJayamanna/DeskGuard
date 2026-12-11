@@ -77,6 +77,12 @@ class DeskGuardApp(QObject):
         self.hotkey.activated.connect(self.toggle_privacy_mode)
         self._snoozed_until = 0.0
         self.settings = None    # SettingsWindow, created when opened
+        self.update_dialog = None
+        self.instance_lock = None  # main.py's QLockFile, released before an update installs
+        from deskguard import updater
+
+        self.update_check_fn = updater.check_latest      # replaceable in tests
+        self.update_download_fn = updater.download
         self.diag = diag  # --diag: log RAM/CPU every minute
 
         self.state, self.message = "starting", ""
@@ -789,6 +795,45 @@ class DeskGuardApp(QObject):
     # ------------------------------------------------------------------ #
     # Settings window (created on demand, destroyed when closed)
     # ------------------------------------------------------------------ #
+    # ------------------------------------------------------------------ #
+    # Updates (only when the user asks)
+    # ------------------------------------------------------------------ #
+    def check_for_updates(self) -> None:
+        if self.update_dialog is None:
+            from deskguard.ui.update_dialog import UpdateDialog
+
+            self.update_dialog = UpdateDialog(self)
+            self.update_dialog.destroyed.connect(lambda: setattr(self, "update_dialog", None))
+        self.update_dialog.show()
+        self.update_dialog.raise_()
+        self.update_dialog.activateWindow()
+
+    def note_update_check(self) -> None:
+        from datetime import datetime
+
+        self.set_cfg("last_update_check", datetime.now().isoformat(timespec="minutes"))
+
+    def install_update(self, installer) -> None:  # type: ignore[no-untyped-def]
+        """Hand over to the verified installer, then quit (it reopens DeskGuard)."""
+        from deskguard import updater
+
+        log.info("Installing update %s", installer)
+        self._save_geometry()
+        if self.instance_lock is not None:
+            self.instance_lock.unlock()   # the new version may start while we close
+        win32.release_app_mutex()          # the installer waits for this to disappear
+        try:
+            updater.launch_installer(installer)
+        except OSError:
+            log.exception("Could not start the installer")
+            win32.hold_app_mutex()
+            if self.instance_lock is not None:
+                self.instance_lock.tryLock(100)
+            if self.update_dialog is not None:
+                self.update_dialog._on_failed("The installer couldn't be started (details are in the log).")
+            return
+        QTimer.singleShot(400, self.quit)
+
     def open_settings(self, page: str | None = None) -> None:
         if self.settings is None:
             from deskguard.ui.settings_window import SettingsWindow
@@ -869,4 +914,5 @@ class DeskGuardApp(QObject):
         m.addSeparator()
 
         self._action(m, "Settings…", self.open_settings)
+        self._action(m, "Check for updates…", self.check_for_updates)
         self._action(m, f"Exit {APP_NAME}", self.quit)
